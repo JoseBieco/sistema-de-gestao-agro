@@ -17,6 +17,7 @@ interface ConfirmDialogProps {
   description: string;
   onConfirm: () => void | Promise<void>;
   loading?: boolean;
+  confirmLabel?: string;
 }
 
 export function ConfirmDialog({
@@ -26,6 +27,7 @@ export function ConfirmDialog({
   description,
   onConfirm,
   loading = false,
+  confirmLabel = "Excluir",
 }: ConfirmDialogProps) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
@@ -44,7 +46,7 @@ export function ConfirmDialog({
             disabled={loading}
             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
           >
-            {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : "Excluir"}
+            {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : confirmLabel}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

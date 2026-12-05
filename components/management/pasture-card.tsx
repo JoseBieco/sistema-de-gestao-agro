@@ -115,7 +115,7 @@ export function PastureCard({
             </div>
             <Progress
               value={Math.min(occupancyRate, 100)}
-              className={progressColor}
+              indicatorClassName={progressColor}
             />
           </div>
         </div>

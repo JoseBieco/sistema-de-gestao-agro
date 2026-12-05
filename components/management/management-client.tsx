@@ -25,6 +25,7 @@ export function ManagementClient({ locais, animais }: ManagementClientProps) {
   const [moveDialogOpen, setMoveDialogOpen] = useState(false);
   const [newPastureOpen, setNewPastureOpen] = useState(false);
   const [localToDelete, setLocalToDelete] = useState<Local | null>(null);
+  const [deletingLocal, setDeletingLocal] = useState(false);
   const [selectedOrigin, setSelectedOrigin] = useState<string | null>(null);
   const [localToEdit, setLocalToEdit] = useState<Local | null>(null);
 
@@ -67,6 +68,7 @@ export function ManagementClient({ locais, animais }: ManagementClientProps) {
 
   const confirmDeleteLocal = async () => {
     if (!localToDelete) return;
+    setDeletingLocal(true);
     try {
       const res = await deleteLocal(localToDelete.id);
       if (res?.error) { toast.error("Erro: " + res.error); return; }
@@ -75,6 +77,7 @@ export function ManagementClient({ locais, animais }: ManagementClientProps) {
     } catch (e) {
       toast.error("Erro ao excluir local.");
     } finally {
+      setDeletingLocal(false);
       setLocalToDelete(null);
     }
   };
@@ -106,16 +109,16 @@ export function ManagementClient({ locais, animais }: ManagementClientProps) {
 
       {/* Alerta de animais sem local */}
       {occupancyMap["sem_local"] > 0 && (
-        <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 flex items-center justify-between">
+        <div className="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-amber-900/60 dark:bg-amber-950/30">
           <div className="flex items-center gap-3">
-            <div className="bg-amber-100 p-2 rounded-full">
-              <Map className="h-5 w-5 text-amber-700" />
+            <div className="shrink-0 rounded-full bg-amber-100 p-2 dark:bg-amber-900/50">
+              <Map className="h-5 w-5 text-amber-700 dark:text-amber-400" />
             </div>
             <div>
-              <h3 className="font-medium text-amber-900">
+              <h3 className="font-medium text-amber-900 dark:text-amber-200">
                 Animais sem localização definida
               </h3>
-              <p className="text-sm text-amber-700">
+              <p className="text-sm text-amber-700 dark:text-amber-300/90">
                 Existem {occupancyMap["sem_local"]} animais que não estão
                 alocados em nenhum pasto.
               </p>
@@ -124,7 +127,7 @@ export function ManagementClient({ locais, animais }: ManagementClientProps) {
           <Button
             size="sm"
             variant="outline"
-            className="border-amber-300 hover:bg-amber-100 text-amber-800"
+            className="w-full shrink-0 border-amber-300 text-amber-800 hover:bg-amber-100 sm:w-auto dark:border-amber-800 dark:text-amber-200 dark:hover:bg-amber-900/50"
             onClick={() => openMoveDialog("sem_local")}
           >
             Alocar Agora
@@ -171,6 +174,21 @@ export function ManagementClient({ locais, animais }: ManagementClientProps) {
         onOpenChange={setNewPastureOpen}
         onSuccess={handleRefresh}
         localToEdit={localToEdit}
+      />
+
+      <ConfirmDialog
+        open={Boolean(localToDelete)}
+        onOpenChange={(open) => {
+          if (!open && !deletingLocal) setLocalToDelete(null);
+        }}
+        title="Excluir local"
+        description={
+          localToDelete
+            ? `Tem certeza que deseja excluir o local "${localToDelete.nome}"? Esta ação não pode ser desfeita.`
+            : ""
+        }
+        onConfirm={confirmDeleteLocal}
+        loading={deletingLocal}
       />
     </div>
   );

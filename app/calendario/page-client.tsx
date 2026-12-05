@@ -42,12 +42,26 @@ export function VacinasPageClient({ initialTipos }: VacinasPageClientProps) {
             Planejamento anual de vacinas e manejos do rebanho.
           </p>
         </div>
-        <Button asChild variant="outline" className="shrink-0">
-          <Link href="/configuracoes">
-            <Settings className="mr-2 h-4 w-4" />
-            Configurar Vacinas
-          </Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="secondary"
+            className="shrink-0 sm:hidden"
+            onClick={() =>
+              document
+                .getElementById(`mes-${currentMonthNum}`)
+                ?.scrollIntoView({ behavior: "smooth", block: "center" })
+            }
+          >
+            <Calendar className="mr-2 h-4 w-4" />
+            Ir para o mês atual
+          </Button>
+          <Button asChild variant="outline" className="shrink-0">
+            <Link href="/configuracoes">
+              <Settings className="mr-2 h-4 w-4" />
+              Configurar Vacinas
+            </Link>
+          </Button>
+        </div>
       </div>
 
       {initialTipos.length === 0 ? (
@@ -75,10 +89,11 @@ export function VacinasPageClient({ initialTipos }: VacinasPageClientProps) {
             
             return (
               <Card 
-                key={mes.num} 
+                key={mes.num}
+                id={`mes-${mes.num}`}
                 className={`flex flex-col overflow-hidden transition-all duration-200 hover:shadow-md ${
                   isCurrentMonth 
-                    ? "ring-2 ring-green-500 shadow-md transform scale-[1.02]" 
+                    ? "ring-2 ring-green-500 shadow-md sm:scale-[1.02]" 
                     : "border-muted"
                 }`}
               >
@@ -94,7 +109,11 @@ export function VacinasPageClient({ initialTipos }: VacinasPageClientProps) {
                 <CardContent className="flex-1 p-4 flex flex-col gap-3 min-h-[140px]">
                   {vacinasNoMes.length > 0 ? (
                     vacinasNoMes.map((v) => (
-                      <div key={v.id} className="flex items-start gap-2 bg-secondary/50 p-2 rounded-md border border-border/50">
+                      <Link
+                        key={v.id}
+                        href="/vacinas"
+                        className="flex items-start gap-2 rounded-md border border-border/50 bg-secondary/50 p-2 transition-colors hover:border-primary/40 hover:bg-secondary"
+                      >
                         <Syringe className={`h-4 w-4 mt-0.5 shrink-0 ${v.obrigatoria ? 'text-red-500' : 'text-blue-500'}`} />
                         <div className="flex flex-col gap-1">
                           <span className="text-sm font-medium leading-tight">{v.nome}</span>
@@ -110,7 +129,7 @@ export function VacinasPageClient({ initialTipos }: VacinasPageClientProps) {
                             )}
                           </div>
                         </div>
-                      </div>
+                      </Link>
                     ))
                   ) : (
                     <div className="flex-1 flex flex-col items-center justify-center text-muted-foreground opacity-60">

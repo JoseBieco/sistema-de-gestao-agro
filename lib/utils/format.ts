@@ -44,6 +44,11 @@ export function calcularIdade(dataNascimento: string | Date): string {
 
   let anos = hoje.getFullYear() - nascimento.getFullYear()
   let meses = hoje.getMonth() - nascimento.getMonth()
+  const diffDias = Math.floor((hoje.getTime() - nascimento.getTime()) / (1000 * 60 * 60 * 24))
+
+  if (hoje.getDate() < nascimento.getDate()) {
+    meses--
+  }
 
   if (meses < 0) {
     anos--
@@ -51,25 +56,48 @@ export function calcularIdade(dataNascimento: string | Date): string {
   }
 
   if (anos > 0) {
-    return `${anos} ano${anos > 1 ? "s" : ""}${meses > 0 ? ` e ${meses} mes${meses > 1 ? "es" : ""}` : ""}`
+    return `${anos} ano${anos > 1 ? "s" : ""}${meses > 0 ? ` e ${meses} ${meses > 1 ? "meses" : "mês"}` : ""}`
   }
 
-  return `${meses} mes${meses > 1 ? "es" : ""}`
+  if (meses > 0) {
+    return `${meses} ${meses > 1 ? "meses" : "mês"}`
+  }
+
+  if (diffDias <= 0) {
+    return "Recém-nascido"
+  }
+
+  return `${diffDias} dia${diffDias > 1 ? "s" : ""}`
 }
 
 export function getStatusColor(status: string): string {
+  const normalized = (status || "").toLowerCase()
   const colors: Record<string, string> = {
-    ativo: "bg-emerald-100 text-emerald-800",
-    vendido: "bg-blue-100 text-blue-800",
-    morto: "bg-gray-100 text-gray-800",
-    transferido: "bg-amber-100 text-amber-800",
-    pendente: "bg-amber-100 text-amber-800",
-    aplicada: "bg-emerald-100 text-emerald-800",
-    atrasada: "bg-red-100 text-red-800",
-    cancelada: "bg-gray-100 text-gray-800",
-    pago: "bg-emerald-100 text-emerald-800",
-    atrasado: "bg-red-100 text-red-800",
-    finalizada: "bg-emerald-100 text-emerald-800",
+    ativo:
+      "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/60",
+    vendido:
+      "bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800/60",
+    morto:
+      "bg-zinc-100 text-zinc-800 border-zinc-200 dark:bg-zinc-800/70 dark:text-zinc-300 dark:border-zinc-700",
+    transferido:
+      "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/60",
+    pendente:
+      "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/60",
+    aplicada:
+      "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/60",
+    atrasada:
+      "bg-red-100 text-red-800 border-red-200 dark:bg-red-950/60 dark:text-red-300 dark:border-red-800/60",
+    cancelada:
+      "bg-zinc-100 text-zinc-800 border-zinc-200 dark:bg-zinc-800/70 dark:text-zinc-300 dark:border-zinc-700",
+    pago:
+      "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/60",
+    atrasado:
+      "bg-red-100 text-red-800 border-red-200 dark:bg-red-950/60 dark:text-red-300 dark:border-red-800/60",
+    finalizada:
+      "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/60",
   }
-  return colors[status] || "bg-gray-100 text-gray-800"
+  return (
+    colors[normalized] ||
+    "bg-zinc-100 text-zinc-800 border-zinc-200 dark:bg-zinc-800/70 dark:text-zinc-300 dark:border-zinc-700"
+  )
 }

@@ -118,8 +118,10 @@ export function WeightHistory({
                     />
                     <Tooltip
                       contentStyle={{
+                        backgroundColor: "var(--card)",
+                        border: "1px solid var(--border)",
                         borderRadius: "8px",
-                        border: "none",
+                        color: "var(--card-foreground)",
                         boxShadow: "0 4px 6px -1px rgb(0 0 0 / 0.1)",
                       }}
                       labelFormatter={(label, payload) =>
@@ -129,9 +131,9 @@ export function WeightHistory({
                     <Line
                       type="monotone"
                       dataKey="weight"
-                      stroke="hsl(var(--primary))"
+                      stroke="var(--primary)"
                       strokeWidth={2}
-                      dot={{ r: 4, fill: "hsl(var(--primary))" }}
+                      dot={{ r: 4, fill: "var(--primary)" }}
                       activeDot={{ r: 6 }}
                     />
                   </LineChart>

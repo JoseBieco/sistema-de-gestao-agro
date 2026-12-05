@@ -163,7 +163,7 @@ export function TransacaoDetailClient({
       }
       
       toast.success("Parcela atualizada com sucesso.");
-      window.location.reload();
+      router.refresh();
       
     } catch (error) {
       toast.error("Erro ao atualizar parcela.");

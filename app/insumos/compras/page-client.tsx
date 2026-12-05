@@ -16,11 +16,13 @@ import { useRouter } from "next/navigation"
 import { cancelCompra } from "../actions"
 import { toast } from "sonner"
 import { DataTable } from "@/components/ui/data-table"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { type ColumnDef } from "@tanstack/react-table"
 
 export function InsumosComprasClient({ initialData }: { initialData: any[] }) {
   const router = useRouter()
-  const [compras] = useState(initialData)
+  const [compraToCancel, setCompraToCancel] = useState<string | null>(null)
+  const [canceling, setCanceling] = useState(false)
   
   // Custom Filters
   const [statusEntregaFilter, setStatusEntregaFilter] = useState("TODOS")
@@ -50,19 +52,24 @@ export function InsumosComprasClient({ initialData }: { initialData: any[] }) {
     }
   }
 
-  const handleCancel = async (id: string) => {
-    if (confirm("Tem certeza que deseja cancelar este pedido? Se existirem parcelas pagas, elas serão mantidas, mas as pendentes serão excluídas.")) {
-      const res = await cancelCompra(id)
+  const confirmCancel = async () => {
+    if (!compraToCancel) return
+    setCanceling(true)
+    try {
+      const res = await cancelCompra(compraToCancel)
       if (res.success) {
         toast.success("Pedido cancelado com sucesso!")
         router.refresh()
       } else {
         toast.error(res.error)
       }
+    } finally {
+      setCanceling(false)
+      setCompraToCancel(null)
     }
   }
 
-  const filteredCompras = compras.filter((c) => {
+  const filteredCompras = initialData.filter((c) => {
     const matchEntrega = statusEntregaFilter === "TODOS" || c.status_entrega === statusEntregaFilter
     const matchPagamento = statusPagamentoFilter === "TODOS" || c.status_pagamento === statusPagamentoFilter
     return matchEntrega && matchPagamento
@@ -150,7 +157,7 @@ export function InsumosComprasClient({ initialData }: { initialData: any[] }) {
                   <DropdownMenuSeparator />
                   <DropdownMenuItem 
                     className="text-red-600 focus:text-red-600 cursor-pointer"
-                    onClick={() => handleCancel(compra.id)}
+                    onClick={() => setCompraToCancel(compra.id)}
                   >
                     <Ban className="mr-2 h-4 w-4" /> Cancelar Pedido
                   </DropdownMenuItem>
@@ -205,6 +212,18 @@ export function InsumosComprasClient({ initialData }: { initialData: any[] }) {
         data={filteredCompras} 
         searchKey="parceiro_nome" 
         searchPlaceholder="Buscar por fornecedor..." 
+      />
+
+      <ConfirmDialog
+        open={Boolean(compraToCancel)}
+        onOpenChange={(open) => {
+          if (!open && !canceling) setCompraToCancel(null)
+        }}
+        title="Cancelar pedido de compra"
+        description="Tem certeza que deseja cancelar este pedido? Se existirem parcelas pagas, elas serão mantidas, mas as pendentes serão excluídas."
+        confirmLabel="Cancelar Pedido"
+        onConfirm={confirmCancel}
+        loading={canceling}
       />
     </div>
   )

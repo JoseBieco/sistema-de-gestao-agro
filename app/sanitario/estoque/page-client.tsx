@@ -14,6 +14,7 @@ import { DataTable } from "@/components/ui/data-table"
 import { type ColumnDef } from "@tanstack/react-table"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Badge } from "@/components/ui/badge"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { toast } from "sonner"
 import { z } from "zod"
 import { useForm } from "react-hook-form"
@@ -33,6 +34,8 @@ export function EstoquePageClient({ initialProdutos }: { initialProdutos: any[] 
   const [isMovimentacaoOpen, setIsMovimentacaoOpen] = useState(false)
   const [selectedProduto, setSelectedProduto] = useState<any>(null)
   const [isSubmittingMov, setIsSubmittingMov] = useState(false)
+  const [produtoToDelete, setProdutoToDelete] = useState<any | null>(null)
+  const [deletingProduto, setDeletingProduto] = useState(false)
 
   const form = useForm<MovimentacaoFormValues>({
     resolver: zodResolver(movimentacaoSchema),
@@ -70,15 +73,18 @@ export function EstoquePageClient({ initialProdutos }: { initialProdutos: any[] 
     }
   }
 
-  const handleDelete = async (id: string) => {
-    if (confirm("Deseja realmente excluir este produto?")) {
-      try {
-        await deleteProdutoSanitario(id)
-        toast.success("Produto excluído com sucesso!")
-        router.refresh()
-      } catch (error) {
-        toast.error("Erro ao excluir produto.")
-      }
+  const confirmDelete = async () => {
+    if (!produtoToDelete) return
+    setDeletingProduto(true)
+    try {
+      await deleteProdutoSanitario(produtoToDelete.id)
+      toast.success("Produto excluído com sucesso!")
+      router.refresh()
+    } catch (error) {
+      toast.error("Erro ao excluir produto.")
+    } finally {
+      setDeletingProduto(false)
+      setProdutoToDelete(null)
     }
   }
 
@@ -134,7 +140,7 @@ export function EstoquePageClient({ initialProdutos }: { initialProdutos: any[] 
               <DropdownMenuItem onClick={() => router.push(`/sanitario/estoque/${produto.id}/editar`)}>
                 <Edit className="mr-2 h-4 w-4" /> Editar
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => handleDelete(produto.id)} className="text-destructive focus:text-destructive">
+              <DropdownMenuItem onClick={() => setProdutoToDelete(produto)} className="text-destructive focus:text-destructive">
                 <Trash2 className="mr-2 h-4 w-4" /> Excluir
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -225,6 +231,21 @@ export function EstoquePageClient({ initialProdutos }: { initialProdutos: any[] 
           </Form>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={Boolean(produtoToDelete)}
+        onOpenChange={(open) => {
+          if (!open && !deletingProduto) setProdutoToDelete(null)
+        }}
+        title="Excluir produto sanitário"
+        description={
+          produtoToDelete
+            ? `Tem certeza que deseja excluir o produto "${produtoToDelete.nome}"? Esta ação não pode ser desfeita.`
+            : ""
+        }
+        onConfirm={confirmDelete}
+        loading={deletingProduto}
+      />
     </div>
   )
 }

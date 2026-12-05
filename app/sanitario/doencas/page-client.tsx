@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Plus, Edit, Trash2, MoreHorizontal, ShieldAlert } from "lucide-react"
@@ -7,20 +8,26 @@ import { deleteOcorrencia } from "./actions"
 import { DataTable } from "@/components/ui/data-table"
 import { type ColumnDef } from "@tanstack/react-table"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { toast } from "sonner"
 
 export function DoencasPageClient({ initialOcorrencias }: { initialOcorrencias: any[] }) {
   const router = useRouter()
+  const [ocorrenciaToDelete, setOcorrenciaToDelete] = useState<any | null>(null)
+  const [deleting, setDeleting] = useState(false)
 
-  const handleDelete = async (id: string) => {
-    if (confirm("Deseja realmente excluir este protocolo/doença?")) {
-      try {
-        await deleteOcorrencia(id)
-        toast.success("Protocolo excluído com sucesso!")
-        router.refresh()
-      } catch (error) {
-        toast.error("Erro ao excluir protocolo.")
-      }
+  const confirmDelete = async () => {
+    if (!ocorrenciaToDelete) return
+    setDeleting(true)
+    try {
+      await deleteOcorrencia(ocorrenciaToDelete.id)
+      toast.success("Protocolo excluído com sucesso!")
+      router.refresh()
+    } catch (error) {
+      toast.error("Erro ao excluir protocolo.")
+    } finally {
+      setDeleting(false)
+      setOcorrenciaToDelete(null)
     }
   }
 
@@ -77,7 +84,7 @@ export function DoencasPageClient({ initialOcorrencias }: { initialOcorrencias: 
                 <Edit className="mr-2 h-4 w-4" /> Editar
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => handleDelete(ocorrencia.id)} className="text-destructive focus:text-destructive">
+              <DropdownMenuItem onClick={() => setOcorrenciaToDelete(ocorrencia)} className="text-destructive focus:text-destructive">
                 <Trash2 className="mr-2 h-4 w-4" /> Excluir
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -89,9 +96,9 @@ export function DoencasPageClient({ initialOcorrencias }: { initialOcorrencias: 
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h2 className="text-2xl font-bold tracking-tight">Protocolos Sanitários</h2>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onClick={() => router.push("/sanitario/doencas/aplicar")}>
             Aplicar Tratamento
           </Button>
@@ -106,6 +113,21 @@ export function DoencasPageClient({ initialOcorrencias }: { initialOcorrencias: 
         data={initialOcorrencias} 
         searchKey="nome" 
         searchPlaceholder="Buscar protocolos..." 
+      />
+
+      <ConfirmDialog
+        open={Boolean(ocorrenciaToDelete)}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setOcorrenciaToDelete(null)
+        }}
+        title="Excluir protocolo sanitário"
+        description={
+          ocorrenciaToDelete
+            ? `Tem certeza que deseja excluir o protocolo "${ocorrenciaToDelete.nome}"? Esta ação não pode ser desfeita.`
+            : ""
+        }
+        onConfirm={confirmDelete}
+        loading={deleting}
       />
     </div>
   )
