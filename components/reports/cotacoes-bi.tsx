@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import { useRouter } from "next/navigation";
 import {
   Card,
   CardContent,
@@ -41,8 +42,9 @@ import {
   subMonths,
   subDays,
   subYears,
-  
-  isWithinInterval,
+  startOfDay,
+  endOfDay,
+  isValid,
 } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
@@ -61,85 +63,129 @@ const PERIODO_OPTIONS: { value: PeriodoPreset; label: string }[] = [
   { value: "custom", label: "Personalizado" },
 ];
 
+function parseDateKey(dateKey: string): Date {
+  // Usa meio-dia local para evitar recuo de 1 dia em fusos UTC-3 (Brasil)
+  return new Date(`${dateKey}T12:00:00`);
+}
+
+function toDateKey(dateValue: string | Date): string {
+  const d = new Date(dateValue);
+  if (!isValid(d)) return "";
+  return d.toISOString().split("T")[0];
+}
+
+function getUnidadeSuffix(tipo: string): string {
+  const unidade = TIPOS_COTACAO[tipo]?.unidade;
+  return unidade ? `/${unidade}` : "";
+}
+
 export function CotacoesBIClient({ cotacoes }: CotacoesBIProps) {
-  // Encontrar a data mais recente nos dados ou usar hoje como fallback
-  const ultimaDataDados = useMemo(() => {
-    if (!cotacoes || cotacoes.length === 0) return new Date();
-    // Ordena descrescente e pega a primeira
-    const datas = cotacoes
-      .map((c) => c.data)
-      .sort()
-      .reverse();
-    return new Date(datas[0]);
+  const router = useRouter();
+
+  // Tipos disponíveis (baseado nas cotações existentes)
+  const tiposDisponiveis = useMemo(() => {
+    const tipos = new Set(cotacoes.map((c) => c.produto));
+    return Array.from(tipos) as TipoCotacao[];
   }, [cotacoes]);
 
-  const [selectedTipos, setSelectedTipos] = useState<TipoCotacao[]>([
-    "boi_gordo",
-  ]);
-  const [periodoPreset, setPeriodoPreset] = useState<PeriodoPreset>("1y"); // Mudei padrão para 1 ano
+  // Encontrar a data mais recente usando timestamp numérico (não sort alfabético!)
+  const ultimaDataDados = useMemo(() => {
+    const timestamps = cotacoes
+      .map((c) => new Date(c.data).getTime())
+      .filter((t) => !Number.isNaN(t));
+
+    if (timestamps.length === 0) return new Date();
+    return new Date(Math.max(...timestamps));
+  }, [cotacoes]);
+
+  const [selectedTipos, setSelectedTipos] = useState<TipoCotacao[]>(() => {
+    const disponiveis = Array.from(new Set(cotacoes.map((c) => c.produto))) as TipoCotacao[];
+    if (disponiveis.includes("boi_gordo")) return ["boi_gordo"];
+    return disponiveis.length > 0 ? [disponiveis[0]] : ["boi_gordo"];
+  });
+
+  const [periodoPreset, setPeriodoPreset] = useState<PeriodoPreset>("1y");
   const [customDateRange, setCustomDateRange] = useState<{
     start: string;
     end: string;
-  }>({
-    start: format(subMonths(new Date(), 6), "yyyy-MM-dd"),
-    end: format(new Date(), "yyyy-MM-dd"),
-  });
+  }>(() => ({
+    start: format(subMonths(ultimaDataDados, 6), "yyyy-MM-dd"),
+    end: format(ultimaDataDados, "yyyy-MM-dd"),
+  }));
 
-  // Ajustar o cálculo do dateRange para usar 'ultimaDataDados' como âncora
+  // Calcula o intervalo de forma segura (sempre start <= end, cobrindo o dia inteiro)
   const dateRange = useMemo(() => {
-    // Em vez de 'new Date()', usamos a última data encontrada nos dados
-    const end = ultimaDataDados;
+    if (periodoPreset === "custom") {
+      const parsedStart = customDateRange.start
+        ? parseDateKey(customDateRange.start)
+        : subMonths(ultimaDataDados, 6);
+      const parsedEnd = customDateRange.end
+        ? parseDateKey(customDateRange.end)
+        : ultimaDataDados;
+
+      const validStart = isValid(parsedStart)
+        ? parsedStart
+        : subMonths(ultimaDataDados, 6);
+      const validEnd = isValid(parsedEnd) ? parsedEnd : ultimaDataDados;
+
+      if (validStart.getTime() <= validEnd.getTime()) {
+        return { start: startOfDay(validStart), end: endOfDay(validEnd) };
+      }
+      return { start: startOfDay(validEnd), end: endOfDay(validStart) };
+    }
+
+    const end = endOfDay(ultimaDataDados);
     let start: Date;
 
     switch (periodoPreset) {
       case "7d":
-        start = subDays(end, 7);
+        start = startOfDay(subDays(ultimaDataDados, 7));
         break;
       case "30d":
-        start = subDays(end, 30);
+        start = startOfDay(subDays(ultimaDataDados, 30));
         break;
       case "90d":
-        start = subDays(end, 90);
+        start = startOfDay(subDays(ultimaDataDados, 90));
         break;
       case "6m":
-        start = subMonths(end, 6);
+        start = startOfDay(subMonths(ultimaDataDados, 6));
         break;
       case "1y":
-        start = subYears(end, 1);
+        start = startOfDay(subYears(ultimaDataDados, 1));
         break;
-      case "custom":
-        return {
-          start: new Date(customDateRange.start),
-          end: new Date(customDateRange.end),
-        };
       default:
-        start = subMonths(end, 6);
+        start = startOfDay(subMonths(ultimaDataDados, 6));
     }
 
     return { start, end };
-  }, [periodoPreset, customDateRange, ultimaDataDados]); // Adicione ultimaDataDados na dependência
+  }, [periodoPreset, customDateRange, ultimaDataDados]);
 
   // Filtrar cotações pelo período e tipos selecionados
   const filteredCotacoes = useMemo(() => {
+    const startMs = dateRange.start.getTime();
+    const endMs = dateRange.end.getTime();
+
     return cotacoes.filter((c) => {
-      const dataCotacao = new Date(c.data);
-      const dentroDoIntervalo = isWithinInterval(dataCotacao, dateRange);
+      const time = new Date(c.data).getTime();
+      if (Number.isNaN(time)) return false;
+      const dentroDoIntervalo = time >= startMs && time <= endMs;
       const tipoSelecionado = selectedTipos.includes(c.produto as TipoCotacao);
       return dentroDoIntervalo && tipoSelecionado;
     });
   }, [cotacoes, dateRange, selectedTipos]);
 
-  // Preparar dados para o gráfico (agrupa por data)
+  // Preparar dados para o gráfico (agrupa por dia YYYY-MM-DD)
   const chartData = useMemo(() => {
     const dataMap = new Map<string, Record<string, number | string>>();
 
     filteredCotacoes.forEach((c) => {
-      const dateKey = new Date(c.data).toISOString().split("T")[0];
+      const dateKey = toDateKey(c.data);
+      if (!dateKey) return;
       if (!dataMap.has(dateKey)) {
         dataMap.set(dateKey, { date: dateKey });
       }
       const entry = dataMap.get(dateKey)!;
-      entry[c.produto] = c.valor;
+      entry[c.produto] = Number(c.valor);
     });
 
     return Array.from(dataMap.values()).sort((a, b) =>
@@ -150,7 +196,7 @@ export function CotacoesBIClient({ cotacoes }: CotacoesBIProps) {
   // Calcular estatísticas por tipo
   const estatisticas = useMemo(() => {
     const stats: Record<
-      TipoCotacao,
+      string,
       {
         atual: number;
         anterior: number;
@@ -160,26 +206,17 @@ export function CotacoesBIClient({ cotacoes }: CotacoesBIProps) {
         max: number;
         media: number;
       }
-    > = {} as Record<
-      TipoCotacao,
-      {
-        atual: number;
-        anterior: number;
-        variacao: number;
-        variacaoPercent: number;
-        min: number;
-        max: number;
-        media: number;
-      }
-    >;
+    > = {};
 
     selectedTipos.forEach((tipo) => {
       const cotacoesTipo = filteredCotacoes
         .filter((c) => c.produto === tipo)
-        .sort((a, b) => String(a.data).localeCompare(String(b.data)));
+        .sort(
+          (a, b) => new Date(a.data).getTime() - new Date(b.data).getTime()
+        );
 
       if (cotacoesTipo.length > 0) {
-        const valores = cotacoesTipo.map((c) => c.valor);
+        const valores = cotacoesTipo.map((c) => Number(c.valor));
         const atual = valores[valores.length - 1];
         const anterior =
           valores.length > 1 ? valores[valores.length - 2] : atual;
@@ -208,12 +245,6 @@ export function CotacoesBIClient({ cotacoes }: CotacoesBIProps) {
     );
   };
 
-  // Tipos disponíveis (baseado nas cotações existentes)
-  const tiposDisponiveis = useMemo(() => {
-    const tipos = new Set(cotacoes.map((c) => c.produto));
-    return Array.from(tipos) as TipoCotacao[];
-  }, [cotacoes]);
-
   // Custom tooltip para o gráfico
   const CustomTooltip = ({
     active,
@@ -227,13 +258,13 @@ export function CotacoesBIClient({ cotacoes }: CotacoesBIProps) {
     if (!active || !payload || !label) return null;
 
     return (
-      <div className="bg-background border rounded-lg shadow-lg p-3 min-w-[180px]">
-        <p className="text-sm font-medium text-muted-foreground mb-2">
-          {format(new Date(label), "dd MMM yyyy", { locale: ptBR })}
+      <div className="min-w-[180px] rounded-lg border bg-card p-3 text-card-foreground shadow-lg">
+        <p className="mb-2 text-sm font-medium text-muted-foreground">
+          {format(parseDateKey(label), "dd MMM yyyy", { locale: ptBR })}
         </p>
         <div className="space-y-1.5">
           {payload.map((entry) => {
-            const tipoConfig = TIPOS_COTACAO[entry.dataKey as TipoCotacao];
+            const tipoConfig = TIPOS_COTACAO[entry.dataKey];
             return (
               <div
                 key={entry.dataKey}
@@ -241,16 +272,16 @@ export function CotacoesBIClient({ cotacoes }: CotacoesBIProps) {
               >
                 <div className="flex items-center gap-2">
                   <div
-                    className="w-3 h-3 rounded-full"
+                    className="h-3 w-3 rounded-full"
                     style={{ backgroundColor: entry.color }}
                   />
                   <span className="text-sm">
                     {tipoConfig?.label || entry.dataKey}
                   </span>
                 </div>
-                <span className="font-medium text-sm">
-                  {formatCurrency(entry.value)}
-                  {tipoConfig?.unidade === "@" ? "/@" : "/cab"}
+                <span className="text-sm font-medium tabular-nums">
+                  {formatCurrency(Number(entry.value))}
+                  {getUnidadeSuffix(entry.dataKey)}
                 </span>
               </div>
             );
@@ -265,7 +296,7 @@ export function CotacoesBIClient({ cotacoes }: CotacoesBIProps) {
       {/* Header com filtros */}
       <Card>
         <CardHeader className="pb-3">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
             <div>
               <CardTitle className="flex items-center gap-2">
                 <BarChart3 className="h-5 w-5 text-primary" />
@@ -278,18 +309,18 @@ export function CotacoesBIClient({ cotacoes }: CotacoesBIProps) {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => window.location.reload()}
+              onClick={() => router.refresh()}
             >
-              <RefreshCw className="h-4 w-4 mr-2" />
+              <RefreshCw className="mr-2 h-4 w-4" />
               Atualizar
             </Button>
           </div>
         </CardHeader>
         <CardContent>
-          <div className="flex flex-col lg:flex-row gap-6">
+          <div className="flex flex-col gap-6 lg:flex-row">
             {/* Seleção de tipos */}
             <div className="flex-1">
-              <Label className="text-sm font-medium mb-3 block">
+              <Label className="mb-3 block text-sm font-medium">
                 Tipos de Cotação
               </Label>
               <div className="flex flex-wrap gap-2">
@@ -299,16 +330,17 @@ export function CotacoesBIClient({ cotacoes }: CotacoesBIProps) {
                   return (
                     <button
                       key={tipo}
+                      type="button"
                       onClick={() => toggleTipo(tipo)}
                       className={cn(
-                        "flex items-center gap-2 px-3 py-2 rounded-lg border transition-all",
+                        "flex items-center gap-2 rounded-lg border px-3 py-2 transition-all",
                         isSelected
                           ? "border-primary bg-primary/5"
                           : "border-border hover:border-primary/50"
                       )}
                     >
                       <div
-                        className="w-3 h-3 rounded-full"
+                        className="h-3 w-3 rounded-full"
                         style={{ backgroundColor: config?.cor || "#888" }}
                       />
                       <span
@@ -316,9 +348,9 @@ export function CotacoesBIClient({ cotacoes }: CotacoesBIProps) {
                       >
                         {config?.label || tipo}
                       </span>
-                      {isSelected && (
+                      {isSelected && config?.unidade && (
                         <Badge variant="secondary" className="h-5 text-xs">
-                          {config?.unidade === "@" ? "@" : "cab"}
+                          {config.unidade}
                         </Badge>
                       )}
                     </button>
@@ -329,7 +361,7 @@ export function CotacoesBIClient({ cotacoes }: CotacoesBIProps) {
 
             {/* Seleção de período */}
             <div className="lg:w-[300px]">
-              <Label className="text-sm font-medium mb-3 block">Período</Label>
+              <Label className="mb-3 block text-sm font-medium">Período</Label>
               <div className="flex flex-wrap gap-2">
                 {PERIODO_OPTIONS.map((option) => (
                   <Button
@@ -345,7 +377,7 @@ export function CotacoesBIClient({ cotacoes }: CotacoesBIProps) {
                 ))}
               </div>
               {periodoPreset === "custom" && (
-                <div className="flex gap-2 mt-3">
+                <div className="mt-3 flex gap-2">
                   <div className="flex-1">
                     <Label className="text-xs text-muted-foreground">De</Label>
                     <Input
@@ -395,39 +427,41 @@ export function CotacoesBIClient({ cotacoes }: CotacoesBIProps) {
             return (
               <Card key={tipo} className="relative overflow-hidden">
                 <div
-                  className="absolute top-0 left-0 w-1 h-full"
-                  style={{ backgroundColor: config?.cor }}
+                  className="absolute left-0 top-0 h-full w-1"
+                  style={{ backgroundColor: config?.cor || "#888" }}
                 />
                 <CardContent className="p-4 pl-5">
-                  <div className="flex items-center justify-between mb-2">
+                  <div className="mb-2 flex items-center justify-between">
                     <span className="text-sm text-muted-foreground">
-                      {config?.label}
+                      {config?.label || tipo}
                     </span>
-                    <Badge variant="outline" className="text-xs">
-                      {config?.unidade === "@" ? "/@" : "/cab"}
-                    </Badge>
+                    {config?.unidade && (
+                      <Badge variant="outline" className="text-xs">
+                        /{config.unidade}
+                      </Badge>
+                    )}
                   </div>
                   <div className="flex items-end justify-between">
                     <div>
-                      <p className="text-2xl font-bold">
+                      <p className="text-2xl font-bold tabular-nums">
                         {formatCurrency(stats.atual)}
                       </p>
-                      <div className="flex items-center gap-1 mt-1">
+                      <div className="mt-1 flex items-center gap-1">
                         {isNeutral ? (
                           <Minus className="h-3 w-3 text-muted-foreground" />
                         ) : isPositive ? (
-                          <ArrowUpRight className="h-3 w-3 text-emerald-600" />
+                          <ArrowUpRight className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
                         ) : (
-                          <ArrowDownRight className="h-3 w-3 text-red-600" />
+                          <ArrowDownRight className="h-3 w-3 text-red-600 dark:text-red-400" />
                         )}
                         <span
                           className={cn(
-                            "text-sm font-medium",
+                            "text-sm font-medium tabular-nums",
                             isNeutral
                               ? "text-muted-foreground"
                               : isPositive
-                              ? "text-emerald-600"
-                              : "text-red-600"
+                              ? "text-emerald-600 dark:text-emerald-400"
+                              : "text-red-600 dark:text-red-400"
                           )}
                         >
                           {isPositive ? "+" : ""}
@@ -438,7 +472,7 @@ export function CotacoesBIClient({ cotacoes }: CotacoesBIProps) {
                         </span>
                       </div>
                     </div>
-                    <div className="text-right text-xs text-muted-foreground">
+                    <div className="text-right text-xs text-muted-foreground tabular-nums">
                       <p>Mín: {formatCurrency(stats.min)}</p>
                       <p>Máx: {formatCurrency(stats.max)}</p>
                     </div>
@@ -461,9 +495,9 @@ export function CotacoesBIClient({ cotacoes }: CotacoesBIProps) {
         </CardHeader>
         <CardContent>
           {chartData.length === 0 ? (
-            <div className="h-[400px] flex items-center justify-center text-muted-foreground">
+            <div className="flex h-[400px] items-center justify-center text-muted-foreground">
               <div className="text-center">
-                <BarChart3 className="h-12 w-12 mx-auto mb-3 opacity-50" />
+                <BarChart3 className="mx-auto mb-3 h-12 w-12 opacity-50" />
                 <p>Nenhum dado disponível para o período selecionado</p>
                 <p className="text-sm">
                   Selecione outros tipos ou ajuste o período
@@ -471,11 +505,11 @@ export function CotacoesBIClient({ cotacoes }: CotacoesBIProps) {
               </div>
             </div>
           ) : (
-            <div className="h-[400px]">
-              <ResponsiveContainer width="100%" height="100%">
+            <div className="h-[400px] w-full">
+              <ResponsiveContainer width="100%" height={400} minWidth={0}>
                 <LineChart
                   data={chartData}
-                  margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
+                  margin={{ top: 10, right: 30, left: 10, bottom: 5 }}
                 >
                   <CartesianGrid
                     strokeDasharray="3 3"
@@ -484,19 +518,24 @@ export function CotacoesBIClient({ cotacoes }: CotacoesBIProps) {
                   <XAxis
                     dataKey="date"
                     tickFormatter={(value) =>
-                      format(new Date(value), "dd/MM", { locale: ptBR })
+                      format(parseDateKey(String(value)), "dd/MM", {
+                        locale: ptBR,
+                      })
                     }
                     className="text-xs"
-                    tick={{ fill: "hsl(var(--muted-foreground))" }}
+                    tick={{ fill: "var(--muted-foreground)" }}
                   />
                   <YAxis
                     tickFormatter={(value) =>
-                      `R$ ${value.toLocaleString("pt-BR")}`
+                      `R$ ${Number(value).toLocaleString("pt-BR")}`
                     }
-                    domain={["dataMin", "dataMax"]}
+                    domain={[
+                      (dataMin: number) => Math.max(0, Math.floor(dataMin * 0.95)),
+                      (dataMax: number) => Math.ceil(dataMax * 1.05),
+                    ]}
                     className="text-xs"
-                    tick={{ fill: "hsl(var(--muted-foreground))" }}
-                    width={100}
+                    tick={{ fill: "var(--muted-foreground)" }}
+                    width={90}
                   />
                   <Tooltip content={<CustomTooltip />} />
                   <Legend
@@ -510,8 +549,8 @@ export function CotacoesBIClient({ cotacoes }: CotacoesBIProps) {
                       type="monotone"
                       dataKey={tipo}
                       stroke={TIPOS_COTACAO[tipo]?.cor || "#888"}
-                      strokeWidth={2}
-                      dot={{ r: 4 }}
+                      strokeWidth={2.5}
+                      dot={{ r: 4, fill: TIPOS_COTACAO[tipo]?.cor || "#888" }}
                       activeDot={{ r: 6 }}
                       connectNulls
                     />
@@ -534,20 +573,20 @@ export function CotacoesBIClient({ cotacoes }: CotacoesBIProps) {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b">
-                    <th className="text-left py-3 px-2 font-medium">Data</th>
+                    <th className="px-2 py-3 text-left font-medium">Data</th>
                     {selectedTipos.map((tipo) => (
                       <th
                         key={tipo}
-                        className="text-right py-3 px-2 font-medium"
+                        className="px-2 py-3 text-right font-medium"
                       >
                         <div className="flex items-center justify-end gap-2">
                           <div
-                            className="w-2 h-2 rounded-full"
+                            className="h-2 w-2 rounded-full"
                             style={{
-                              backgroundColor: TIPOS_COTACAO[tipo]?.cor,
+                              backgroundColor: TIPOS_COTACAO[tipo]?.cor || "#888",
                             }}
                           />
-                          {TIPOS_COTACAO[tipo]?.label}
+                          {TIPOS_COTACAO[tipo]?.label || tipo}
                         </div>
                       </th>
                     ))}
@@ -558,24 +597,23 @@ export function CotacoesBIClient({ cotacoes }: CotacoesBIProps) {
                     .slice()
                     .reverse()
                     .slice(0, 12)
-                    .map((row, index) => (
-                      <tr key={index} className="border-b hover:bg-muted/50">
-                        <td className="py-3 px-2">
-                          {format(new Date(String(row.date)), "dd/MM/yyyy", {
+                    .map((row) => (
+                      <tr
+                        key={String(row.date)}
+                        className="border-b hover:bg-muted/50"
+                      >
+                        <td className="px-2 py-3 tabular-nums">
+                          {format(parseDateKey(String(row.date)), "dd/MM/yyyy", {
                             locale: ptBR,
                           })}
                         </td>
                         {selectedTipos.map((tipo) => (
                           <td
                             key={tipo}
-                            className="text-right py-3 px-2 font-medium"
+                            className="px-2 py-3 text-right font-medium tabular-nums"
                           >
                             {row[tipo] !== undefined
-                              ? `${formatCurrency(Number(row[tipo]))}${
-                                  TIPOS_COTACAO[tipo]?.unidade === "@"
-                                    ? "/@"
-                                    : "/cab"
-                                }`
+                              ? `${formatCurrency(Number(row[tipo]))}${getUnidadeSuffix(tipo)}`
                               : "-"}
                           </td>
                         ))}

@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -39,6 +41,7 @@ import {
   Syringe,
   CreditCard,
   Users,
+  ShieldCheck,
 } from "lucide-react";
 import type {
   Animal,
@@ -59,29 +62,71 @@ interface RelatoriosClientProps {
 
 export function RelatoriosClient({
   animais,
-  transacoes,
-  vacinas,
-  parcelas,
+  transacoes: allTransacoes,
+  vacinas: allVacinas,
+  parcelas: allParcelas,
 }: RelatoriosClientProps) {
   const [periodo, setPeriodo] = useState("anual");
+  const [activeTab, setActiveTab] = useState("rebanho");
+
+  const startDate = useMemo(() => {
+    const now = new Date();
+    if (periodo === "mensal") {
+      return new Date(now.getFullYear(), now.getMonth(), 1);
+    }
+    if (periodo === "trimestral") {
+      const d = new Date(now);
+      d.setMonth(d.getMonth() - 3);
+      return d;
+    }
+    if (periodo === "anual") {
+      return new Date(now.getFullYear(), 0, 1);
+    }
+    return null;
+  }, [periodo]);
+
+  const isInPeriodo = (dateStr?: string | Date | null) => {
+    if (!startDate) return true;
+    if (!dateStr) return false;
+    return new Date(dateStr) >= startDate;
+  };
+
+  const transacoes = useMemo(
+    () => allTransacoes.filter((t) => isInPeriodo(t.data_negociacao)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allTransacoes, startDate]
+  );
+
+  const vacinas = useMemo(
+    () => allVacinas.filter((v) => isInPeriodo(v.data_prevista)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allVacinas, startDate]
+  );
+
+  const parcelas = useMemo(
+    () => allParcelas.filter((p) => isInPeriodo(p.data_vencimento)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allParcelas, startDate]
+  );
 
   // Estatísticas do Rebanho
+  const isAtivo = (s?: string) => s?.toLowerCase() === "ativo";
   const rebanhoStats = {
     total: animais.length,
-    ativos: animais.filter((a) => a.status === "ativo").length,
-    machos: animais.filter((a) => a.sexo === "M" && a.status === "ativo")
+    ativos: animais.filter((a) => isAtivo(a.status)).length,
+    machos: animais.filter((a) => a.sexo?.toUpperCase() === "M" && isAtivo(a.status))
       .length,
-    femeas: animais.filter((a) => a.sexo === "F" && a.status === "ativo")
+    femeas: animais.filter((a) => a.sexo?.toUpperCase() === "F" && isAtivo(a.status))
       .length,
-    nascidos: animais.filter((a) => a.origem === "nascido").length,
-    comprados: animais.filter((a) => a.origem === "comprado").length,
-    vendidos: animais.filter((a) => a.status === "vendido").length,
-    mortos: animais.filter((a) => a.status === "morto").length,
+    nascidos: animais.filter((a) => a.origem?.toLowerCase() === "nascido").length,
+    comprados: animais.filter((a) => a.origem?.toLowerCase() === "comprado").length,
+    vendidos: animais.filter((a) => a.status?.toLowerCase() === "vendido").length,
+    mortos: animais.filter((a) => a.status?.toLowerCase() === "morto").length,
   };
 
   // Estatísticas por Raça
   const racaStats = animais
-    .filter((a) => a.status === "ativo")
+    .filter((a) => isAtivo(a.status))
     .reduce((acc, animal) => {
       const raca = animal.raca?.nome || "Sem raça";
       acc[raca] = (acc[raca] || 0) + 1;
@@ -103,28 +148,101 @@ export function RelatoriosClient({
   const saldo = financeiroStats.totalVendas - financeiroStats.totalCompras;
 
   // Estatísticas de Vacinas
+  const hoje = new Date();
+  hoje.setHours(0, 0, 0, 0);
   const vacinaStats = {
     total: vacinas.length,
-    aplicadas: vacinas.filter((v) => v.status === "aplicada").length,
-    pendentes: vacinas.filter((v) => v.status === "pendente").length,
-    atrasadas: vacinas.filter((v) => v.status === "atrasada").length,
+    aplicadas: vacinas.filter((v) => v.status?.toLowerCase() === "aplicada").length,
+    pendentes: vacinas.filter(
+      (v) => v.status?.toLowerCase() === "pendente" && new Date(v.data_prevista) >= hoje
+    ).length,
+    atrasadas: vacinas.filter(
+      (v) =>
+        v.status?.toLowerCase() === "atrasada" ||
+        (v.status?.toLowerCase() === "pendente" && new Date(v.data_prevista) < hoje)
+    ).length,
   };
 
   // Estatísticas de Parcelas
   const parcelaStats = {
     aReceber: parcelas.filter(
-      (p) => p.transacao?.tipo === "venda" && p.status !== "pago"
+      (p) => p.transacao?.tipo === "venda" && p.status?.toLowerCase() !== "pago"
     ),
     aPagar: parcelas.filter(
-      (p) => p.transacao?.tipo === "compra" && p.status !== "pago"
+      (p) => p.transacao?.tipo === "compra" && p.status?.toLowerCase() !== "pago"
     ),
     valorAReceber: parcelas
-      .filter((p) => p.transacao?.tipo === "venda" && p.status !== "pago")
+      .filter((p) => p.transacao?.tipo === "venda" && p.status?.toLowerCase() !== "pago")
       .reduce((acc, p) => acc + p.valor, 0),
     valorAPagar: parcelas
-      .filter((p) => p.transacao?.tipo === "compra" && p.status !== "pago")
+      .filter((p) => p.transacao?.tipo === "compra" && p.status?.toLowerCase() !== "pago")
       .reduce((acc, p) => acc + p.valor, 0),
   };
+
+  function handleExportCsv() {
+    const escapeCell = (val: unknown) => {
+      const str = String(val ?? "").replace(/"/g, '""');
+      return `"${str}"`;
+    };
+
+    let headers: string[] = [];
+    let rows: unknown[][] = [];
+
+    if (activeTab === "rebanho") {
+      headers = ["Brinco", "Nome", "Sexo", "Raça", "Origem", "Status", "Nascimento"];
+      rows = animais.map((a) => [
+        a.brinco,
+        a.nome || "",
+        a.sexo,
+        a.raca?.nome || "",
+        a.origem,
+        a.status,
+        a.data_nascimento ? formatDate(a.data_nascimento) : "",
+      ]);
+    } else if (activeTab === "financeiro") {
+      headers = ["Data", "Tipo", "Parceiro", "Valor Total", "Forma Pagamento", "Status"];
+      rows = transacoes.map((t) => [
+        formatDate(t.data_negociacao),
+        t.tipo,
+        t.parceiro?.nome || "",
+        t.valor_total.toFixed(2).replace(".", ","),
+        t.forma_pagamento || "",
+        t.status,
+      ]);
+    } else if (activeTab === "sanitario") {
+      headers = ["Animal", "Vacina", "Data Prevista", "Data Aplicação", "Status"];
+      rows = vacinas.map((v) => [
+        v.animal?.brinco || v.animal?.nome || "",
+        v.tipo_vacina?.nome || "",
+        formatDate(v.data_prevista),
+        v.data_aplicacao ? formatDate(v.data_aplicacao) : "",
+        v.status,
+      ]);
+    } else {
+      headers = ["Vencimento", "Tipo", "Parceiro", "Parcela", "Valor", "Status"];
+      rows = parcelas.map((p) => [
+        formatDate(p.data_vencimento),
+        p.transacao?.tipo || "",
+        p.transacao?.parceiro?.nome || "",
+        p.numero_parcela,
+        p.valor.toFixed(2).replace(".", ","),
+        p.status,
+      ]);
+    }
+
+    const csv =
+      "\uFEFF" +
+      [headers, ...rows].map((row) => row.map(escapeCell).join(";")).join("\n");
+
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `relatorio-${activeTab}-${periodo}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    toast.success("Relatório exportado em CSV!");
+  }
 
   return (
     <div className="space-y-6">
@@ -136,30 +254,37 @@ export function RelatoriosClient({
             Visualize dados consolidados do seu rebanho e finanças
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2 print:hidden">
+          <Button asChild size="sm" variant="default">
+            <Link href="/relatorios/gedave">
+              <ShieldCheck className="mr-2 h-4 w-4" />
+              Espelho GEDAVE
+            </Link>
+          </Button>
           <Select value={periodo} onValueChange={setPeriodo}>
-            <SelectTrigger className="w-[150px]">
+            <SelectTrigger className="w-[155px]">
               <Calendar className="h-4 w-4 mr-2" />
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="mensal">Este Mês</SelectItem>
-              <SelectItem value="trimestral">Trimestre</SelectItem>
+              <SelectItem value="trimestral">Últimos 3 Meses</SelectItem>
               <SelectItem value="anual">Este Ano</SelectItem>
+              <SelectItem value="todos">Todo o Período</SelectItem>
             </SelectContent>
           </Select>
-          <Button variant="outline">
+          <Button variant="outline" onClick={() => window.print()}>
             <Printer className="mr-2 h-4 w-4" />
             Imprimir
           </Button>
-          <Button variant="outline">
+          <Button variant="outline" onClick={handleExportCsv}>
             <Download className="mr-2 h-4 w-4" />
-            Exportar
+            Exportar CSV
           </Button>
         </div>
       </div>
 
-      <Tabs defaultValue="rebanho" className="w-full">
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
         <TabsList className="grid w-full grid-cols-4 lg:w-[500px]">
           <TabsTrigger value="rebanho" className="flex items-center gap-2">
             <PieChart className="h-4 w-4" />

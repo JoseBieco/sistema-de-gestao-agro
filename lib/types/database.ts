@@ -115,7 +115,7 @@ export interface DashboardStats {
 
 export type CotacaoHistorica = Omit<PrismaCotacaoHistorica, "valor"> & { valor: number };
 
-export type TipoCotacao = "boi_gordo" | "bezerro" | "vaca" | "milho";
+export type TipoCotacao = "boi_gordo" | "bezerro" | "vaca" | "vaca_gorda" | "milho" | "soja";
 
 // Configuração visual para os gráficos
 export const TIPOS_COTACAO: Record<
@@ -137,9 +137,19 @@ export const TIPOS_COTACAO: Record<
     cor: "#ec4899", // Rosa
     unidade: "@",
   },
+  vaca_gorda: {
+    label: "Vaca Gorda",
+    cor: "#ec4899", // Rosa
+    unidade: "@",
+  },
   milho: {
     label: "Milho",
     cor: "#eab308", // Amarelo
+    unidade: "sc",
+  },
+  soja: {
+    label: "Soja",
+    cor: "#8b5cf6", // Roxo
     unidade: "sc",
   },
 };
