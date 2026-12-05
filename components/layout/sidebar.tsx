@@ -19,6 +19,11 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import {
+  Sheet,
+  SheetContent,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import {
   LayoutDashboard,
   Beef,
   Syringe,
@@ -40,6 +45,7 @@ import {
   List,
   Pill,
   Stethoscope,
+  ShieldCheck,
 } from "lucide-react";
 
 interface NavItem {
@@ -73,16 +79,16 @@ const navigation: NavGroup[] = [
     items: [
       { title: "Calendário", href: "/calendario", icon: Calendar },
       { title: "Vacinas", href: "/vacinas", icon: Syringe },
-      { title: "Estoque", href: "/sanitario/estoque", icon: Pill },
+      { title: "Farmácia / Estoque", href: "/sanitario/estoque", icon: Pill },
       { title: "Livro de Doenças", href: "/sanitario/doencas", icon: Stethoscope },
     ],
   },
   {
     title: "Estoque e Nutrição",
     items: [
-      { title: "Dashboard", href: "/insumos", icon: Package },
+      { title: "Visão Geral", href: "/insumos", icon: Package },
       { title: "Catálogo", href: "/insumos/catalogo", icon: ClipboardList },
-      { title: "Compras", href: "/insumos/compras", icon: ShoppingCart },
+      { title: "Compras de Insumos", href: "/insumos/compras", icon: ShoppingCart },
       { title: "Recebimentos", href: "/insumos/recebimento", icon: Truck },
       { title: "Kardex", href: "/insumos/kardex", icon: List },
     ],
@@ -90,8 +96,8 @@ const navigation: NavGroup[] = [
   {
     title: "Financeiro",
     items: [
-      { title: "Compras", href: "/compras", icon: ShoppingCart },
-      { title: "Vendas", href: "/vendas", icon: TrendingUp },
+      { title: "Compras de Gado", href: "/compras", icon: ShoppingCart },
+      { title: "Vendas de Gado", href: "/vendas", icon: TrendingUp },
       { title: "Parcelas", href: "/parcelas", icon: Receipt },
       { title: "Parceiros", href: "/parceiros", icon: Users },
     ],
@@ -100,6 +106,7 @@ const navigation: NavGroup[] = [
     title: "Sistema",
     items: [
       { title: "Relatórios", href: "/relatorios", icon: FileText },
+      { title: "Relatório GEDAVE", href: "/relatorios/gedave", icon: ShieldCheck },
       { title: "Configurações", href: "/configuracoes", icon: Settings },
     ],
   },
@@ -153,9 +160,16 @@ function writeStoredOpenGroups(state: Record<string, boolean>) {
 interface SidebarProps {
   collapsed: boolean;
   onCollapsedChange: (collapsed: boolean) => void;
+  badges?: Record<string, number>;
 }
 
-export function Sidebar({ collapsed, onCollapsedChange }: SidebarProps) {
+interface MobileSidebarProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  badges?: Record<string, number>;
+}
+
+function useSidebarGroups() {
   const pathname = usePathname();
   const activeHref = getActiveHref(pathname);
   const activeGroup = groupContainingHref(activeHref);
@@ -194,106 +208,146 @@ export function Sidebar({ collapsed, onCollapsedChange }: SidebarProps) {
     });
   };
 
+  return { activeHref, activeGroup, openGroups, toggleGroup };
+}
+
+function SidebarNav({
+  collapsed,
+  badges,
+  onNavigate,
+}: {
+  collapsed: boolean;
+  badges?: Record<string, number>;
+  onNavigate?: () => void;
+}) {
+  const { activeHref, activeGroup, openGroups, toggleGroup } = useSidebarGroups();
+
+  return (
+    <ScrollArea className="min-h-0 flex-1 px-3 py-4">
+      <nav aria-label="Navegação principal" className="space-y-1">
+        {navigation.map((group, groupIndex) => {
+          // Grupos com um único item (ex: "Principal") não precisam de
+          // acordeão — o link já fica sempre visível.
+          if (group.items.length <= 1 || collapsed) {
+            return (
+              <div
+                key={group.title}
+                className={cn(
+                  "space-y-1 pb-2",
+                  collapsed && groupIndex > 0 && "border-t border-sidebar-border/60 pt-2"
+                )}
+              >
+                {!collapsed && group.items.length > 1 && (
+                  <h4 className="mb-2 px-2 text-xs font-medium uppercase tracking-wider text-sidebar-foreground/50">
+                    {group.title}
+                  </h4>
+                )}
+                {group.items.map((item) => (
+                  <NavLink
+                    key={item.href}
+                    item={item}
+                    badge={badges?.[item.href] ?? item.badge}
+                    isActive={item.href === activeHref}
+                    collapsed={collapsed}
+                    onNavigate={onNavigate}
+                  />
+                ))}
+              </div>
+            );
+          }
+
+          const isOpen = openGroups[group.title] ?? false;
+
+          return (
+            <Collapsible
+              key={group.title}
+              open={isOpen}
+              onOpenChange={() => toggleGroup(group.title)}
+              className="pb-1"
+            >
+              <CollapsibleTrigger asChild>
+                <button
+                  type="button"
+                  className="mb-1 flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs font-medium uppercase tracking-wider text-sidebar-foreground/50 transition-colors hover:bg-sidebar-accent/40 hover:text-sidebar-foreground/80"
+                >
+                  <span className="flex items-center gap-1.5">
+                    {group.title}
+                    {group.title === activeGroup && !isOpen && (
+                      <span className="h-1.5 w-1.5 rounded-full bg-sidebar-primary" />
+                    )}
+                  </span>
+                  <ChevronDown
+                    className={cn(
+                      "h-3.5 w-3.5 shrink-0 transition-transform duration-200",
+                      isOpen && "rotate-180"
+                    )}
+                  />
+                </button>
+              </CollapsibleTrigger>
+              <CollapsibleContent className="space-y-1 overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down">
+                {group.items.map((item) => (
+                  <NavLink
+                    key={item.href}
+                    item={item}
+                    badge={badges?.[item.href] ?? item.badge}
+                    isActive={item.href === activeHref}
+                    collapsed={collapsed}
+                    onNavigate={onNavigate}
+                  />
+                ))}
+              </CollapsibleContent>
+            </Collapsible>
+          );
+        })}
+      </nav>
+    </ScrollArea>
+  );
+}
+
+function SidebarBrand({
+  collapsed,
+  onNavigate,
+}: {
+  collapsed: boolean;
+  onNavigate?: () => void;
+}) {
+  return (
+    <div className="flex h-16 items-center justify-between border-b border-sidebar-border px-4">
+      {!collapsed ? (
+        <Link href="/" onClick={onNavigate} className="flex items-center gap-2">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-sidebar-primary">
+            <Beef className="h-5 w-5 text-sidebar-primary-foreground" />
+          </div>
+          <div className="flex flex-col">
+            <span className="text-sm font-semibold leading-tight">Gestão</span>
+            <span className="text-xs text-sidebar-foreground/70 leading-tight">
+              Pecuária 360
+            </span>
+          </div>
+        </Link>
+      ) : (
+        <Link
+          href="/"
+          aria-label="Ir para o Dashboard"
+          className="mx-auto flex h-9 w-9 items-center justify-center rounded-lg bg-sidebar-primary transition-opacity hover:opacity-90"
+        >
+          <Beef className="h-5 w-5 text-sidebar-primary-foreground" />
+        </Link>
+      )}
+    </div>
+  );
+}
+
+export function Sidebar({ collapsed, onCollapsedChange, badges }: SidebarProps) {
   return (
     <aside
       className={cn(
-        "fixed left-0 top-0 z-40 h-screen bg-sidebar text-sidebar-foreground transition-all duration-300 flex flex-col",
+        "fixed left-0 top-0 z-40 hidden h-screen flex-col bg-sidebar text-sidebar-foreground transition-all duration-300 md:flex print:hidden",
         collapsed ? "w-[70px]" : "w-[260px]"
       )}
     >
-      {/* Header */}
-      <div className="flex h-16 items-center justify-between border-b border-sidebar-border px-4">
-        {!collapsed && (
-          <Link href="/" className="flex items-center gap-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-sidebar-primary">
-              <Beef className="h-5 w-5 text-sidebar-primary-foreground" />
-            </div>
-            <div className="flex flex-col">
-              <span className="text-sm font-semibold leading-tight">
-                Gestão
-              </span>
-              <span className="text-xs text-sidebar-foreground/70 leading-tight">
-                Pecuária 360
-              </span>
-            </div>
-          </Link>
-        )}
-        {collapsed && (
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-sidebar-primary mx-auto">
-            <Beef className="h-5 w-5 text-sidebar-primary-foreground" />
-          </div>
-        )}
-      </div>
-
-      {/* Navigation */}
-      <ScrollArea className="min-h-0 flex-1 px-3 py-4">
-        <nav className="space-y-1">
-          {navigation.map((group) => {
-            // Grupos com um único item (ex: "Principal") não precisam de
-            // acordeão — o link já fica sempre visível.
-            if (group.items.length <= 1 || collapsed) {
-              return (
-                <div key={group.title} className="space-y-1 pb-2">
-                  {!collapsed && group.items.length > 1 && (
-                    <h4 className="mb-2 px-2 text-xs font-medium uppercase tracking-wider text-sidebar-foreground/50">
-                      {group.title}
-                    </h4>
-                  )}
-                  {group.items.map((item) => (
-                    <NavLink
-                      key={item.href}
-                      item={item}
-                      isActive={item.href === activeHref}
-                      collapsed={collapsed}
-                    />
-                  ))}
-                </div>
-              );
-            }
-
-            const isOpen = openGroups[group.title] ?? false;
-
-            return (
-              <Collapsible
-                key={group.title}
-                open={isOpen}
-                onOpenChange={() => toggleGroup(group.title)}
-                className="pb-1"
-              >
-                <CollapsibleTrigger asChild>
-                  <button
-                    type="button"
-                    className="mb-1 flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs font-medium uppercase tracking-wider text-sidebar-foreground/50 transition-colors hover:bg-sidebar-accent/40 hover:text-sidebar-foreground/80"
-                  >
-                    <span className="flex items-center gap-1.5">
-                      {group.title}
-                      {group.title === activeGroup && !isOpen && (
-                        <span className="h-1.5 w-1.5 rounded-full bg-sidebar-primary" />
-                      )}
-                    </span>
-                    <ChevronDown
-                      className={cn(
-                        "h-3.5 w-3.5 shrink-0 transition-transform duration-200",
-                        isOpen && "rotate-180"
-                      )}
-                    />
-                  </button>
-                </CollapsibleTrigger>
-                <CollapsibleContent className="space-y-1 overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down">
-                  {group.items.map((item) => (
-                    <NavLink
-                      key={item.href}
-                      item={item}
-                      isActive={item.href === activeHref}
-                      collapsed={collapsed}
-                    />
-                  ))}
-                </CollapsibleContent>
-              </Collapsible>
-            );
-          })}
-        </nav>
-      </ScrollArea>
+      <SidebarBrand collapsed={collapsed} />
+      <SidebarNav collapsed={collapsed} badges={badges} />
 
       {/* Collapse Button */}
       <div className="border-t border-sidebar-border p-3">
@@ -301,6 +355,7 @@ export function Sidebar({ collapsed, onCollapsedChange }: SidebarProps) {
           variant="ghost"
           size="sm"
           onClick={() => onCollapsedChange(!collapsed)}
+          aria-label={collapsed ? "Expandir menu lateral" : "Recolher menu lateral"}
           className="w-full justify-center text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
         >
           {collapsed ? (
@@ -317,20 +372,49 @@ export function Sidebar({ collapsed, onCollapsedChange }: SidebarProps) {
   );
 }
 
+export function MobileSidebar({ open, onOpenChange, badges }: MobileSidebarProps) {
+  const pathname = usePathname();
+
+  // Fecha o menu mobile automaticamente ao mudar de rota
+  useEffect(() => {
+    onOpenChange(false);
+  }, [pathname, onOpenChange]);
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        side="left"
+        className="w-[270px] max-w-[85vw] gap-0 border-sidebar-border bg-sidebar p-0 text-sidebar-foreground"
+      >
+        <SheetTitle className="sr-only">Menu de navegação</SheetTitle>
+        <SidebarBrand collapsed={false} onNavigate={() => onOpenChange(false)} />
+        <SidebarNav collapsed={false} badges={badges} onNavigate={() => onOpenChange(false)} />
+      </SheetContent>
+    </Sheet>
+  );
+}
+
 function NavLink({
   item,
+  badge,
   isActive,
   collapsed,
+  onNavigate,
 }: {
   item: NavItem;
+  badge?: number;
   isActive: boolean;
   collapsed: boolean;
+  onNavigate?: () => void;
 }) {
+  const showBadge = Boolean(badge && badge > 0);
   const link = (
     <Link
       href={item.href}
+      onClick={onNavigate}
+      aria-current={isActive ? "page" : undefined}
       className={cn(
-        "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+        "relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
         isActive
           ? "bg-sidebar-accent text-sidebar-accent-foreground"
           : "text-sidebar-foreground/80 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground"
@@ -339,12 +423,18 @@ function NavLink({
       <item.icon
         className={cn("h-5 w-5 shrink-0", isActive && "text-sidebar-primary")}
       />
+      {collapsed && showBadge && (
+        <span
+          aria-hidden="true"
+          className="absolute right-2 top-2 h-2 w-2 rounded-full bg-destructive"
+        />
+      )}
       {!collapsed && (
         <>
-          <span className="flex-1">{item.title}</span>
-          {item.badge && (
-            <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-xs font-medium text-destructive-foreground">
-              {item.badge}
+          <span className="flex-1 truncate">{item.title}</span>
+          {showBadge && (
+            <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-xs font-medium text-destructive-foreground tabular-nums">
+              {badge}
             </span>
           )}
         </>
@@ -359,6 +449,7 @@ function NavLink({
       <TooltipTrigger asChild>{link}</TooltipTrigger>
       <TooltipContent side="right" sideOffset={8}>
         {item.title}
+        {showBadge ? ` (${badge})` : ""}
       </TooltipContent>
     </Tooltip>
   );

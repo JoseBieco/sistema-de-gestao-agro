@@ -13,7 +13,7 @@ import {
 
 export default function NotFound() {
   return (
-    <div className="min-h-screen bg-background flex flex-col items-center justify-center relative overflow-hidden selection:bg-primary/20">
+    <div className="min-h-[calc(100vh-7rem)] bg-background flex flex-col items-center justify-center relative overflow-hidden selection:bg-primary/20 rounded-xl">
       <style dangerouslySetInnerHTML={{__html: `
         @keyframes float-cloud-slow {
           0% { transform: translateX(-10vw); opacity: 0; }
