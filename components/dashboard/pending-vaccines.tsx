@@ -21,7 +21,7 @@ export async function PendingVaccines() {
     <Card className="h-full">
       <CardHeader className="flex flex-row items-center justify-between">
         <CardTitle className="text-lg font-semibold">Vacinas Pendentes</CardTitle>
-        <Link href="/agenda">
+        <Link href="/vacinas">
           <Button variant="ghost" size="sm" className="text-primary">
             Ver todas
             <ChevronRight className="ml-1 h-4 w-4" />
@@ -34,12 +34,13 @@ export async function PendingVaccines() {
             {vacinas.map((vaccine) => {
               const isAtrasada = new Date(vaccine.data_prevista) < hoje;
               return (
-                <div
+                <Link
                   key={vaccine.id}
-                  className="flex items-center gap-4 rounded-lg border p-3 transition-colors hover:bg-muted/50"
+                  href={`/animais/${vaccine.animal_id}`}
+                  className="flex items-center gap-4 rounded-lg border p-3 transition-colors hover:border-primary/40 hover:bg-muted/50"
                 >
                   <div
-                    className={`rounded-lg p-2 ${isAtrasada ? "bg-red-500/10 text-red-600" : "bg-amber-500/10 text-amber-600"}`}
+                    className={`rounded-lg p-2 ${isAtrasada ? "bg-red-500/10 text-red-600 dark:text-red-400" : "bg-amber-500/10 text-amber-600 dark:text-amber-400"}`}
                   >
                     {isAtrasada ? (
                       <AlertCircle className="h-4 w-4" />
@@ -47,17 +48,17 @@ export async function PendingVaccines() {
                       <Syringe className="h-4 w-4" />
                     )}
                   </div>
-                  <div className="flex-1">
-                    <p className="text-sm font-medium">{vaccine.animal.brinco || vaccine.animal.nome}</p>
-                    <p className="text-xs text-muted-foreground">{vaccine.tipo_vacina.nome}</p>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{vaccine.animal.brinco || vaccine.animal.nome}</p>
+                    <p className="truncate text-xs text-muted-foreground">{vaccine.tipo_vacina.nome}</p>
                   </div>
-                  <div className="text-right">
+                  <div className="shrink-0 text-right">
                     <Badge variant={isAtrasada ? "destructive" : "secondary"}>
                       {isAtrasada ? "Atrasada" : "Pendente"}
                     </Badge>
-                    <p className="mt-1 text-xs text-muted-foreground">{formatDate(vaccine.data_prevista.toISOString())}</p>
+                    <p className="mt-1 text-xs text-muted-foreground tabular-nums">{formatDate(vaccine.data_prevista.toISOString())}</p>
                   </div>
-                </div>
+                </Link>
               );
             })}
             {vacinas.length === 0 && (

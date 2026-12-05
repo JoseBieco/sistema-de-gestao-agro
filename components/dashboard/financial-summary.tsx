@@ -13,6 +13,8 @@ interface FinancialData {
 }
 
 export function FinancialSummary({ financialData }: { financialData: FinancialData }) {
+  const isNegative = financialData.saldo < 0
+
   return (
     <Card>
       <CardHeader>
@@ -21,14 +23,34 @@ export function FinancialSummary({ financialData }: { financialData: FinancialDa
       <CardContent>
         <div className="grid gap-4">
           {/* Main Balance */}
-          <div className="rounded-xl bg-gradient-to-br from-primary/10 via-primary/5 to-transparent p-4">
+          <div
+            className={`rounded-xl bg-gradient-to-br to-transparent p-4 ${
+              isNegative
+                ? "from-destructive/10 via-destructive/5"
+                : "from-primary/10 via-primary/5"
+            }`}
+          >
             <div className="flex items-center gap-3">
-              <div className="rounded-lg bg-primary/10 p-2">
-                <Wallet className="h-5 w-5 text-primary" />
+              <div
+                className={`rounded-lg p-2 ${
+                  isNegative ? "bg-destructive/10" : "bg-primary/10"
+                }`}
+              >
+                <Wallet
+                  className={`h-5 w-5 ${
+                    isNegative ? "text-destructive" : "text-primary"
+                  }`}
+                />
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">Saldo do Período</p>
-                <p className="text-2xl font-bold text-primary">{formatCurrency(financialData.saldo)}</p>
+                <p className="text-sm text-muted-foreground">Saldo do Ano</p>
+                <p
+                  className={`text-2xl font-bold tabular-nums ${
+                    isNegative ? "text-destructive" : "text-primary"
+                  }`}
+                >
+                  {formatCurrency(financialData.saldo)}
+                </p>
               </div>
             </div>
           </div>
