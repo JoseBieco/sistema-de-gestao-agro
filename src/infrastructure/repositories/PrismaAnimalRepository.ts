@@ -7,6 +7,7 @@ export class PrismaAnimalRepository implements IAnimalRepository {
     const animais = await prisma.animal.findMany({
       include: {
         raca: true,
+        local: true,
       },
       orderBy: {
         created_at: "desc",
@@ -20,6 +21,7 @@ export class PrismaAnimalRepository implements IAnimalRepository {
       where: { id },
       include: {
         raca: true,
+        local: true,
       },
     });
     return animal as Animal | null;
@@ -30,6 +32,7 @@ export class PrismaAnimalRepository implements IAnimalRepository {
       where: { id },
       include: {
         raca: true,
+        local: true,
         mae: { select: { id: true, brinco: true, nome: true } },
         pai: { select: { id: true, brinco: true, nome: true } },
         filhos_mae: { select: { id: true, brinco: true, nome: true } },

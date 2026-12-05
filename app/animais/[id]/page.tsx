@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatDate, calcularIdade, getStatusColor } from "@/lib/utils/format";
-import { Edit, ArrowLeft, Beef, Syringe, Dna } from "lucide-react";
+import { Edit, ArrowLeft, Beef, Syringe, Dna, MapPin, ArrowLeftRight } from "lucide-react";
 import { WeightHistory } from "@/components/animals/weight-history";
 import { FamilyMember, GenealogyTree } from "@/components/animals/genealogy-tree";
 import { getAnimalDetailed } from "../actions";
@@ -69,36 +69,52 @@ export default async function AnimalPage({ params }: AnimalPageProps) {
     <AppShell title="Detalhes do Animal">
       <div className="space-y-6">
         {/* Header */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-4">
             <Link href="/animais">
-              <Button variant="ghost" size="icon">
+              <Button variant="ghost" size="icon" aria-label="Voltar para lista de animais">
                 <ArrowLeft className="h-5 w-5" />
               </Button>
             </Link>
             <div>
               <h2 className="text-2xl font-bold">
-                {animalData.brinco || animalData.nome || "Animal"}
+                {[animalData.brinco, animalData.nome].filter(Boolean).join(" — ") || "Animal"}
               </h2>
-              <div className="flex items-center gap-2 mt-1">
-                <Badge className={getStatusColor(animalData.status)}>
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                <Badge variant="outline" className={getStatusColor(animalData.status)}>
                   {animalData.status.charAt(0).toUpperCase() +
-                    animalData.status.slice(1)}
+                    animalData.status.slice(1).toLowerCase()}
                 </Badge>
                 <Badge
                   variant={animalData.sexo === "M" ? "default" : "secondary"}
                 >
                   {animalData.sexo === "M" ? "Macho" : "Fêmea"}
                 </Badge>
+                {animalData.local?.nome && (
+                  <Link href="/manejo">
+                    <Badge variant="outline" className="gap-1 hover:bg-muted">
+                      <MapPin className="h-3 w-3" />
+                      {animalData.local.nome}
+                    </Badge>
+                  </Link>
+                )}
               </div>
             </div>
           </div>
-          <Link href={`/animais/${id}/editar`}>
-            <Button>
-              <Edit className="mr-2 h-4 w-4" />
-              Editar
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline">
+              <Link href="/manejo">
+                <ArrowLeftRight className="mr-2 h-4 w-4" />
+                Manejo
+              </Link>
             </Button>
-          </Link>
+            <Button asChild>
+              <Link href={`/animais/${id}/editar`}>
+                <Edit className="mr-2 h-4 w-4" />
+                Editar
+              </Link>
+            </Button>
+          </div>
         </div>
 
         <div className="grid gap-6 lg:grid-cols-3">
@@ -170,6 +186,22 @@ export default async function AnimalPage({ params }: AnimalPageProps) {
                     {animalData.peso_atual
                       ? `${animalData.peso_atual} kg`
                       : "-"}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-sm text-muted-foreground">Pasto / Local Atual</dt>
+                  <dd className="text-sm font-medium">
+                    {animalData.local?.nome ? (
+                      <Link
+                        href="/manejo"
+                        className="inline-flex items-center gap-1 text-primary hover:underline"
+                      >
+                        <MapPin className="h-3.5 w-3.5" />
+                        {animalData.local.nome}
+                      </Link>
+                    ) : (
+                      <span className="text-muted-foreground">Sem local definido</span>
+                    )}
                   </dd>
                 </div>
               </dl>
